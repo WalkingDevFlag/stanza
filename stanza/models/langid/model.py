@@ -97,6 +97,15 @@ class LangIDBiLSTM(nn.Module):
             prediction_probs = prediction_probs + batch_mask
         return torch.argmax(prediction_probs, dim=1)
 
+    def prediction_probs(self, x):
+        """
+        Probability of each language for each sequence.  Languages outside lang_subset get 0
+        """
+        scores = self(x)
+        if self.lang_subset:
+            scores = scores + self.lang_mask
+        return torch.softmax(scores, dim=1)
+
     def save(self, path):
         """ Save a model at path """
         checkpoint = {

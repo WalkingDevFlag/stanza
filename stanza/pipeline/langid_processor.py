@@ -34,6 +34,7 @@ class LangIDProcessor(UDProcessor):
                                         batch_size=batch_size, lang_subset=config.get("lang_subset"))
         self._char_index = self._model.char_to_idx
         self._clean_text = config.get("clean_text")
+        self._output_probs = config.get("output_probs", False)
 
     def _text_to_tensor(self, docs):
         """
@@ -50,11 +51,27 @@ class LangIDProcessor(UDProcessor):
     def _id_langs(self, batch_tensor):
         """
         Identify languages for each sequence in a batch tensor
+
+        Also returns the language probabilities of each sequence if output_probs is set, otherwise None for each
         """
-        predictions = self._model.prediction_scores(batch_tensor)
+        if self._output_probs:
+            probs = self._model.prediction_probs(batch_tensor)
+            predictions = torch.argmax(probs, dim=1)
+            lang_probs = [self._lang_probs(sequence_probs) for sequence_probs in probs.tolist()]
+        else:
+            predictions = self._model.prediction_scores(batch_tensor)
+            lang_probs = [None] * len(predictions)
         prediction_labels = [self._model.idx_to_tag[prediction] for prediction in predictions]
 
-        return prediction_labels
+        return prediction_labels, lang_probs
+
+    def _lang_probs(self, probs):
+        """
+        Map each allowed language to its probability, most likely first
+        """
+        lang_subset = self._model.lang_subset
+        ranked = sorted(zip(self._model.idx_to_tag, probs), key=lambda lang_prob: lang_prob[1], reverse=True)
+        return {lang: prob for lang, prob in ranked if not lang_subset or lang in lang_subset}
 
     # regexes for cleaning text
     http_regex = re.compile(r"https?:\/\/t\.co/[a-zA-Z0-9]+")
@@ -104,9 +121,10 @@ class LangIDProcessor(UDProcessor):
 
         for doc_length in docs_by_length:
             inputs = [doc[1] for doc in docs_by_length[doc_length]]
-            predictions = self._id_langs(self._text_to_tensor(inputs))
-            for doc, lang in zip(docs_by_length[doc_length], predictions):
+            predictions, lang_probs = self._id_langs(self._text_to_tensor(inputs))
+            for doc, lang, probs in zip(docs_by_length[doc_length], predictions, lang_probs):
                 doc[0].lang = lang
+                doc[0].lang_probs = probs
 
         return docs
 

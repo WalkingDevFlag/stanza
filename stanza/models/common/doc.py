@@ -412,6 +412,7 @@ class Document(StanzaObject):
         """
         self._sentences = []
         self._lang = None
+        self._lang_probs = None
         self._text = text
         self._num_tokens = 0
         self._num_words = 0
@@ -453,6 +454,16 @@ class Document(StanzaObject):
     def lang(self, value):
         """ Set the language of this document """
         self._lang = value
+
+    @property
+    def lang_probs(self):
+        """ Access the probability of each candidate language for this document, most likely first """
+        return self._lang_probs
+
+    @lang_probs.setter
+    def lang_probs(self, value):
+        """ Set the probability of each candidate language for this document """
+        self._lang_probs = value
 
     @property
     def text(self):

@@ -29,6 +29,14 @@ def en_multilingual():
 def clean_multilingual():
     return Pipeline(dir=TEST_MODELS_DIR, lang="multilingual", processors="langid", langid_clean_text=True)
 
+@pytest.fixture(scope="module")
+def probs_multilingual():
+    return Pipeline(dir=TEST_MODELS_DIR, lang="multilingual", processors="langid", langid_output_probs=True)
+
+@pytest.fixture(scope="module")
+def enfr_probs_multilingual():
+    return Pipeline(dir=TEST_MODELS_DIR, lang="multilingual", processors="langid", langid_lang_subset=["en", "fr"], langid_output_probs=True)
+
 def test_langid(basic_multilingual):
     """
     Basic test of language identification
@@ -612,4 +620,35 @@ def test_lang_subset_unlikely_language(en_multilingual):
     en_idx = model.tag_to_idx['en']
     predictions = model(text_tensor)
     assert predictions[0, en_idx] < 0, "If this test fails, then regardless of how unlikely it was, the model is predicting the input string is possibly English.  Update the test by picking a different combination of languages & input"
+
+def test_lang_probs(basic_multilingual, probs_multilingual):
+    """
+    Test that output_probs gives every language a probability, most likely first, without changing the predictions
+    """
+    # the first two texts are the same length, so they are scored in one batch
+    texts = ["This is an English sentence.", "Dies ist ein deutscher Satz.", "Bonjour le monde! #thisisfrench"]
+    docs = [Document([], text=text) for text in texts]
+    basic_multilingual(docs)
+    expected_langs = [doc.lang for doc in docs]
+    assert all(doc.lang_probs is None for doc in docs)
+
+    probs_multilingual(docs)
+    assert [doc.lang for doc in docs] == expected_langs
+    num_langs = len(probs_multilingual.processors["langid"]._model.idx_to_tag)
+    for doc in docs:
+        assert len(doc.lang_probs) == num_langs
+        assert sum(doc.lang_probs.values()) == pytest.approx(1.0, abs=1e-5)
+        assert next(iter(doc.lang_probs)) == doc.lang
+        assert list(doc.lang_probs.values()) == sorted(doc.lang_probs.values(), reverse=True)
+
+def test_lang_probs_subset(enfr_probs_multilingual):
+    """
+    Test that output_probs only covers the lang_subset, and those probabilities still sum to 1
+    """
+    docs = [Document([], text=text) for text in ["Bonjour le monde! #thisisfrench", "This is an English sentence."]]
+    enfr_probs_multilingual(docs)
+    assert [doc.lang for doc in docs] == ["fr", "en"]
+    for doc in docs:
+        assert set(doc.lang_probs) == {"en", "fr"}
+        assert sum(doc.lang_probs.values()) == pytest.approx(1.0, abs=1e-5)
 
