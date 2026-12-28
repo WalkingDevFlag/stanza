@@ -137,28 +137,50 @@ The data should be stored in a directory, with 3 files: `train.jsonl`, `dev.json
 {"text": "Hello world.", "label": "en"}
 ```
 
+### Building The Data From UD
+
+The `create_ud_data.py` script builds these files from a [Universal Dependencies](https://universaldependencies.org/) release. For example, for UD 2.19, download `ud-treebanks-v2.19.tgz` from [LINDAT](https://lindat.mff.cuni.cz/repository/items/61f02553-e2e1-41d7-a6d2-20741bc19845), unpack it, and run
+
+```bash
+mkdir data
+python -m stanza.models.langid.create_ud_data --ud-path ud-treebanks-v2.19 --save-path data --languages all --seed 1234
+```
+
+The script reads the `# text =` lines of every `.conllu` file and cuts the sentences into examples of 10 to 50 characters. It then shuffles the examples of each language and splits them 80/10/10 into `train.jsonl`, `dev.jsonl`, and `test.jsonl`. The UD train/dev/test split is not used, so treebanks with only a test file still provide training data. Running it again on the same release with the same options and `--seed` gives the same files.
+
+Useful options:
+
+- `--languages`: a comma separated list of language codes, or `all`. The default is the 68 languages of the current model.
+- `--max-examples`: keep at most this many examples per language, chosen at random before the split, so that languages with large treebanks do not dominate the data.
+- `--splits`: the train/dev/test fractions, `0.8,0.1,0.1` by default.
+- `--eval-length`: cut the dev and test examples to this many characters, 10 by default.
+
+The script adds to any existing files in `--save-path`, so start with an empty directory.
+
+### Training
+
 Training can be launched with the following command (assume the `*.jsonl` files are in a directory called `data`)
 
 ```bash
-python -m stanza.models.lang_identifier --data-dir data  --eval-length 10 --randomize --save-name model.pt --num-epochs 100
+python -m stanza.models.lang_identifier --data_dir data --eval_length 10 --randomize --save_name model.pt --num_epochs 100
 ```
 
-This command will run training with the data in `train.jsonl` and evaluate with data in `dev.jsonl`.
+This command will run training with the data in `train.jsonl` and evaluate with data in `dev.jsonl`. The model with the best dev score is saved to `model.pt`. Training uses a GPU if CUDA is available. Use `--device mps` to train on an Apple GPU, or `--cpu` to train on the CPU.
 
 When the `--randomize` option is used, snippets of between 5 and 20 characters are sampled from each training example and used as the final training examples for each epoch. So in one epoch the training example "This is an English sentence." might yield "This is" "an English", and "sentence.", and in another it might yield "This is an", "English sentence."
 
-The length of the snippets can be set with `--randomize-lengths-range`.
+The length of the snippets can be set with `--randomize_lengths_range`.
 
 To get the best performance on short strings (character length=10), it is crucial to train on relatively short examples.
 
-`--eval-length` will determine the length of the examples used for validation
+`--eval_length` will determine the length of the examples used for validation
 
 ## Evaluate A Model
 
 A trained model can be evaluated on any data set with the following command
 
 ```bash
-python -m stanza.models.lang_identifier --data-dir data --load-model model.pt --mode eval --eval-length 50 --save-name model-results.jsonl
+python -m stanza.models.lang_identifier --data_dir data --load_name model.pt --mode eval --eval_length 50 --save_name model-results.jsonl
 ```
 
 This command will look for the file `test.jsonl` in `data` and produce evaluation numbers for the data in that file.
