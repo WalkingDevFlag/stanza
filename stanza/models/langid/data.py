@@ -77,14 +77,14 @@ class DataLoader:
         for length in batch_lengths:
             random.shuffle(batch_lengths[length])
 
-        # create final set of batches
-        batches = []
+        # create final set of batches, with one copy to the device per length rather than per batch,
+        # since many small copies are slow on a GPU, MPS especially
+        self.batches = []
         for length in batch_lengths:
-            for sublist in [batch_lengths[length][i:i + batch_size] for i in
-                            range(0, len(batch_lengths[length]), batch_size)]:
-                batches.append(sublist)
-
-        self.batches = [self.build_batch_tensors(batch) for batch in batches]
+            length_tensors = self.build_batch_tensors(batch_lengths[length])
+            for sentences, targets in zip(length_tensors["sentences"].split(batch_size),
+                                          length_tensors["targets"].split(batch_size)):
+                self.batches.append({"sentences": sentences, "targets": targets})
 
         # set up lang weights
         most_frequent = max(lang_counts)

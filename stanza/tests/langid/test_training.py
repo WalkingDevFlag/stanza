@@ -28,6 +28,23 @@ def load_examples(tmp_path, batch_size):
     return loader, char_index
 
 
+def test_one_tensor_per_length(tmp_path):
+    """
+    Batches of the same length are views of one tensor, so loading copies each length to the device once
+    """
+    loader, char_index = load_examples(tmp_path, batch_size=2)
+    storages = {}
+    for batch in loader.batches:
+        storages.setdefault(batch["sentences"].shape[1], set()).add(batch["sentences"].untyped_storage().data_ptr())
+    assert {length: len(pointers) for length, pointers in storages.items()} == {5: 1, 8: 1}
+
+    rows = sorted((tuple(sentence), target) for batch in loader.batches
+                  for sentence, target in zip(batch["sentences"].tolist(), batch["targets"].tolist()))
+    expected = sorted((tuple(char_index[char] for char in text), TAG_INDEX[label]) for text, label in EXAMPLES)
+    assert rows == expected
+    assert max(len(batch["targets"]) for batch in loader.batches) == 2
+
+
 def test_eval_trainer(tmp_path):
     """
     The dev check counts each prediction against its target
