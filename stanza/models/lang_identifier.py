@@ -29,6 +29,8 @@ def parse_args(args=None):
     parser.add_argument("--load_name", help="path to load model from", default=None)
     parser.add_argument("--mode", help="train or eval", default="train")
     parser.add_argument("--num_epochs", help="number of epochs for training", type=int, default=50)
+    parser.add_argument("--max_epochs_before_stop", help="stop training after this many epochs without a new best dev score",
+                        type=int, default=None)
     parser.add_argument("--randomize", help="take random substrings of samples", action="store_true")
     parser.add_argument("--randomize_lengths_range", help="range of lengths to use when random sampling text",
                         type=randomize_lengths_range, default="5,20")
@@ -108,6 +110,7 @@ def train_model(args):
     trainer = Trainer(trainer_config, load_model=args.load_name is not None, device=args.device)
     # run training
     best_accuracy = 0.0
+    best_epoch = 0
     for epoch in range(1, args.num_epochs+1):
         logger.info(f"{datetime.now()}\tEpoch {epoch}")
         logger.info(f"{datetime.now()}\tNum training batches: {len(train_data.batches)}")
@@ -132,6 +135,10 @@ def train_model(args):
                                   curr_recalls, curr_f1s]:
                     score_log_file.write(json.dumps(score_log) + "\n")
             best_accuracy = curr_dev_accuracy
+            best_epoch = epoch
+        if args.max_epochs_before_stop is not None and epoch - best_epoch >= args.max_epochs_before_stop:
+            logger.info(f"{datetime.now()}\tNo new best score for {args.max_epochs_before_stop} epochs. Stopping.")
+            break
 
         # reload training data
         logger.info(f"{datetime.now()}\tResampling training data.")
