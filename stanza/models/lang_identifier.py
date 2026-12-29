@@ -195,8 +195,9 @@ def eval_trainer(trainer, dev_data, batch_mode=False, fine_grained=True):
         batches = tqdm(batches)
     for dev_batch in batches:
         inputs = (dev_batch["sentences"], dev_batch["targets"])
-        predictions = trainer.predict(inputs)
-        for target_idx, prediction in zip(dev_batch["targets"], predictions):
+        # copy each batch to the CPU once; reading GPU tensors one item at a time waits on the GPU for every item
+        predictions = trainer.predict(inputs).tolist()
+        for target_idx, prediction in zip(dev_batch["targets"].tolist(), predictions):
             prediction_label = idx_to_tag[prediction] if fine_grained else idx_to_tag[prediction].split("-")[0]
             confusion_matrix[idx_to_tag[target_idx]][prediction_label] += 1
 
